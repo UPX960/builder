@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ORBITALIS — Explore the Cosmos in 3D</title>
+<meta name="description" content="An interactive 3D space experience — a living planetary system rendered in real time in your browser." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪐</text></svg>" />
+<style>
+  :root {
+    --bg: #030014;
+    --ink: #e8e6ff;
+    --ink-dim: #9d97c9;
+    --accent: #7c6cff;
+    --accent-2: #38e8ff;
+    --card: rgba(20, 16, 48, 0.55);
+    --line: rgba(124, 108, 255, 0.25);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ---------- 3D canvas sits fixed behind everything ---------- */
+  #scene {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: block;
+  }
+
+  /* ---------- overlay UI ---------- */
+  .overlay { position: relative; z-index: 1; pointer-events: none; }
+  .overlay a, .overlay button { pointer-events: auto; }
+
+  header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.1rem 2.2rem;
+    backdrop-filter: blur(14px);
+    background: linear-gradient(to bottom, rgba(3,0,20,0.75), rgba(3,0,20,0.15));
+    border-bottom: 1px solid var(--line);
+  }
+  .logo {
+    font-weight: 800;
+    letter-spacing: 0.35em;
+    font-size: 0.95rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .logo span { color: var(--accent-2); }
+  nav { display: flex; gap: 1.6rem; }
+  nav a {
+    color: var(--ink-dim);
+    text-decoration: none;
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: color 0.25s;
+  }
+  nav a:hover { color: var(--accent-2); }
+
+  section {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 6rem 2.2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* ---------- hero ---------- */
+  .hero { align-items: flex-start; }
+  .eyebrow {
+    color: var(--accent-2);
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    margin-bottom: 1.2rem;
+  }
+  h1 {
+    font-size: clamp(2.8rem, 8vw, 6.5rem);
+    line-height: 1.02;
+    font-weight: 850;
+    background: linear-gradient(120deg, #ffffff 20%, var(--accent) 60%, var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    max-width: 12ch;
+  }
+  .hero p {
+    margin-top: 1.4rem;
+    max-width: 46ch;
+    color: var(--ink-dim);
+    font-size: 1.05rem;
+    line-height: 1.7;
+  }
+  .cta-row { display: flex; gap: 1rem; margin-top: 2.2rem; flex-wrap: wrap; }
+  .btn {
+    display: inline-block;
+    padding: 0.85rem 1.8rem;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-primary {
+    background: linear-gradient(120deg, var(--accent), #5a3fff);
+    color: #fff;
+    box-shadow: 0 8px 30px rgba(124, 108, 255, 0.35);
+  }
+  .btn-ghost {
+    color: var(--accent-2);
+    border-color: rgba(56, 232, 255, 0.4);
+    background: rgba(56, 232, 255, 0.06);
+  }
+  .hint {
+    margin-top: 3rem;
+    font-size: 0.78rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .hint::before {
+    content: "";
+    width: 34px; height: 1px;
+    background: var(--accent-2);
+    display: inline-block;
+  }
+
+  /* ---------- content cards ---------- */
+  h2 {
+    font-size: clamp(1.9rem, 4.5vw, 3rem);
+    margin-bottom: 1rem;
+    font-weight: 800;
+  }
+  .section-sub { color: var(--ink-dim); max-width: 60ch; line-height: 1.7; margin-bottom: 2.6rem; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.2rem;
+    width: 100%;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 1.6rem;
+    backdrop-filter: blur(10px);
+    transition: transform 0.25s, border-color 0.25s;
+    pointer-events: auto;
+  }
+  .card:hover { transform: translateY(-4px); border-color: rgba(56, 232, 255, 0.5); }
+  .card .icon { font-size: 1.7rem; margin-bottom: 0.8rem; display: block; }
+  .card h3 { font-size: 1.05rem; margin-bottom: 0.5rem; letter-spacing: 0.04em; }
+  .card p { color: var(--ink-dim); font-size: 0.9rem; line-height: 1.65; }
+
+  .stat-row { display: flex; gap: 2.6rem; flex-wrap: wrap; margin-top: 2.4rem; }
+  .stat b { font-size: 2rem; display: block; color: var(--accent-2); font-weight: 800; }
+  .stat span { color: var(--ink-dim); font-size: 0.82rem; letter-spacing: 0.1em; text-transform: uppercase; }
+
+  footer {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 3rem 2rem 4rem;
+    color: var(--ink-dim);
+    font-size: 0.82rem;
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+  }
+
+  @media (max-width: 640px) {
+    nav { display: none; }
+    section { padding: 5rem 1.4rem; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+
+<div class="overlay">
+  <header>
+    <a class="logo" href="#top">ORBIT<span>ALIS</span></a>
+    <nav>
+      <a href="#system">The System</a>
+      <a href="#tech">Technology</a>
+      <a href="#mission">Mission</a>
+    </nav>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="eyebrow">Real-time 3D · Runs in your browser</div>
+    <h1>A Living World, Rendered in Space</h1>
+    <p>
+      Meet Orbitalis — a fully procedural planetary system: a ringed gas giant,
+      twin moons, and a drifting asteroid belt, all simulated live in WebGL.
+      No downloads, no plugins. Just you and the void.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#system">Begin the Journey</a>
+      <a class="btn btn-ghost" href="#tech">How It Works</a>
+    </div>
+    <div class="hint">Drag to orbit · Scroll to travel</div>
+  </section>
+
+  <section id="system">
+    <h2>The Orbitalis System</h2>
+    <p class="section-sub">
+      Everything you see is generated on the fly — the planet's swirling bands,
+      its ice ring, the moons and the thousand-rock asteroid belt are all built
+      from math the moment the page loads.
+    </p>
+    <div class="grid">
+      <div class="card">
+        <span class="icon">🪐</span>
+        <h3>The Gas Giant</h3>
+        <p>Procedurally banded atmosphere with a glowing rim, spinning slowly on a tilted axis — every visit renders it fresh.</p>
+      </div>
+      <div class="card">
+        <span class="icon">🌑</span>
+        <h3>Twin Moons</h3>
+        <p>Two cratered satellites in offset orbits, each with its own period, distance and inclination.</p>
+      </div>
+      <div class="card">
+        <span class="icon">☄️</span>
+        <h3>Asteroid Belt</h3>
+        <p>1,200 individually placed rocks tumbling through a shared orbit — rendered in a single instanced draw call.</p>
+      </div>
+      <div class="card">
+        <span class="icon">✨</span>
+        <h3>Deep Starfield</h3>
+        <p>6,000 stars scattered across a distant sphere, with subtle color temperature variation from blue giants to red dwarfs.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tech">
+    <h2>Built for the Web</h2>
+    <p class="section-sub">
+      Orbitalis runs on WebGL via Three.js. Textures are painted on the GPU-bound
+      canvas at load time, geometry is instanced, and the camera answers to your
+      mouse, your finger, and your scroll wheel alike.
+    </p>
+    <div class="stat-row">
+      <div class="stat"><b>60 fps</b><span>Target framerate</span></div>
+      <div class="stat"><b>1,200+</b><span>Instanced asteroids</span></div>
+      <div class="stat"><b>6,000</b><span>Stars in the field</span></div>
+      <div class="stat"><b>0</b><span>External assets</span></div>
+    </div>
+  </section>
+
+  <section id="mission">
+    <h2>Keep Looking Up</h2>
+    <p class="section-sub">
+      Space is the best design system there is: infinite contrast, perfect
+      darkness, and light that has traveled for millions of years just to reach
+      your screen. Orbitalis is a small tribute to that — explore it, remix it,
+      make it yours.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#top">Back to Orbit</a>
+    </div>
+  </section>
+</div>
+
+<footer>
+  ORBITALIS · A real-time 3D space experience · Crafted with Three.js
+</footer>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three.module.min.js",
+    "three/addons/controls/OrbitControls.js": "./lib/OrbitControls.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================== setup ============================== */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x030014, 0.0016);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 2000);
+camera.position.set(0, 14, 46);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.enablePan = false;
+controls.enableZoom = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.35;
+controls.minPolarAngle = Math.PI * 0.2;
+controls.maxPolarAngle = Math.PI * 0.75;
+
+/* ============================== lights ============================== */
+scene.add(new THREE.AmbientLight(0x223355, 0.7));
+const sun = new THREE.DirectionalLight(0xfff2e0, 2.4);
+sun.position.set(60, 30, 40);
+scene.add(sun);
+const rim = new THREE.PointLight(0x38e8ff, 1.4, 300);
+rim.position.set(-50, -10, -40);
+scene.add(rim);
+
+/* =================== procedural canvas textures ==================== */
+function makePlanetTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const bands = [
+    '#2a1e6e', '#4a35a8', '#6a55d4', '#8d7bf0', '#5b43c0',
+    '#3b2a8e', '#7c6cff', '#503dab', '#38306e', '#6552cc'
+  ];
+  let y = 0;
+  let i = 0;
+  while (y < c.height) {
+    const h = 20 + Math.random() * 55;
+    g.fillStyle = bands[i % bands.length];
+    g.fillRect(0, y, c.width, h);
+    y += h; i++;
+  }
+  // swirl the bands with sine-displaced translucent strokes
+  for (let s = 0; s < 900; s++) {
+    const sy = Math.random() * c.height;
+    const amp = 4 + Math.random() * 22;
+    const alpha = 0.03 + Math.random() * 0.08;
+    g.strokeStyle = `rgba(${180 + Math.random() * 75 | 0}, ${160 + Math.random() * 60 | 0}, 255, ${alpha})`;
+    g.lineWidth = 1 + Math.random() * 3;
+    g.beginPath();
+    for (let x = 0; x <= c.width; x += 16) {
+      const yy = sy + Math.sin(x * 0.012 + s) * amp;
+      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
+    }
+    g.stroke();
+  }
+  // a great storm spot
+  const gr = g.createRadialGradient(700, 330, 5, 700, 330, 70);
+  gr.addColorStop(0, 'rgba(56,232,255,0.85)');
+  gr.addColorStop(0.5, 'rgba(56,180,255,0.35)');
+  gr.addColorStop(1, 'rgba(56,180,255,0)');
+  g.fillStyle = gr;
+  g.beginPath(); g.ellipse(700, 330, 90, 55, 0, 0, Math.PI * 2); g.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeMoonTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8f8a9e';
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 220; i++) {
+    const x = Math.random() * c.width, y = Math.random() * c.height, r = Math.random() * 7 + 1;
+    const shade = 100 + Math.random() * 90 | 0;
+    g.fillStyle = `rgb(${shade},${shade - 5},${shade + 8})`;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeRingTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 32;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, c.width, 0);
+  grad.addColorStop(0.00, 'rgba(124,108,255,0)');
+  grad.addColorStop(0.15, 'rgba(160,150,255,0.55)');
+  grad.addColorStop(0.35, 'rgba(90,70,220,0.15)');
+  grad.addColorStop(0.50, 'rgba(56,232,255,0.6)');
+  grad.addColorStop(0.62, 'rgba(120,110,255,0.2)');
+  grad.addColorStop(0.85, 'rgba(190,185,255,0.5)');
+  grad.addColorStop(1.00, 'rgba(124,108,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  // grainy gaps
+  for (let i = 0; i < 400; i++) {
+    g.fillStyle = `rgba(3,0,20,${Math.random() * 0.35})`;
+    g.fillRect(Math.random() * c.width, 0, 1 + Math.random() * 2, c.height);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/* ============================== planet ============================== */
+const planetGroup = new THREE.Group();
+scene.add(planetGroup);
+
+const planet = new THREE.Mesh(
+  new THREE.SphereGeometry(8, 96, 96),
+  new THREE.MeshStandardMaterial({ map: makePlanetTexture(), roughness: 0.75, metalness: 0.1 })
+);
+planetGroup.add(planet);
+
+// atmosphere glow: slightly larger back-side sphere
+const glow = new THREE.Mesh(
+  new THREE.SphereGeometry(8.45, 64, 64),
+  new THREE.MeshBasicMaterial({
+    color: 0x7c6cff,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  })
+);
+planetGroup.add(glow);
+
+/* ring — RingGeometry with remapped UVs so the gradient runs radially */
+const ringGeo = new THREE.RingGeometry(10.5, 17.5, 160, 1);
+{
+  const pos = ringGeo.attributes.position;
+  const uv = ringGeo.attributes.uv;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const t = (v.length() - 10.5) / (17.5 - 10.5);
+    uv.setXY(i, t, 0.5);
+  }
+}
+const ring = new THREE.Mesh(
+  ringGeo,
+  new THREE.MeshBasicMaterial({
+    map: makeRingTexture(),
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false
+  })
+);
+ring.rotation.x = Math.PI / 2.25;
+planetGroup.add(ring);
+planetGroup.rotation.z = 0.12;
+
+/* ============================== moons =============================== */
+const moonTex = makeMoonTexture();
+function makeMoon(size, dist, speed, incline, phase) {
+  const pivot = new THREE.Group();
+  pivot.rotation.x = incline;
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(size, 32, 32),
+    new THREE.MeshStandardMaterial({ map: moonTex, roughness: 1 })
+  );
+  pivot.add(m);
+  scene.add(pivot);
+  return { pivot, mesh: m, dist, speed, phase };
+}
+const moons = [
+  makeMoon(1.1, 24, 0.35, 0.18, 0),
+  makeMoon(0.7, 30, 0.22, -0.3, Math.PI * 0.8)
+];
+
+/* ========================= asteroid belt ============================ */
+const BELT_COUNT = 1200;
+const beltGeo = new THREE.IcosahedronGeometry(0.28, 0);
+const beltMat = new THREE.MeshStandardMaterial({ color: 0x9a92b8, roughness: 0.95, flatShading: true });
+const belt = new THREE.InstancedMesh(beltGeo, beltMat, BELT_COUNT);
+const beltData = [];
+{
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < BELT_COUNT; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 38 + Math.random() * 9;
+    const y = (Math.random() - 0.5) * 3.5;
+    const scale = 0.3 + Math.random() * 1.5;
+    const speed = 0.02 + Math.random() * 0.03;
+    beltData.push({ angle, radius, y, scale, speed, spin: Math.random() * Math.PI });
+    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    belt.setMatrixAt(i, dummy.matrix);
+  }
+}
+scene.add(belt);
+
+/* ============================ starfield ============================= */
+{
+  const STARS = 6000;
+  const positions = new Float32Array(STARS * 3);
+  const colors = new Float32Array(STARS * 3);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < STARS; i++) {
+    // random point on a big sphere shell
+    const r = 400 + Math.random() * 500;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi);
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    // color temperature: blue-white to warm
+    const t = Math.random();
+    tmp.setHSL(t < 0.7 ? 0.62 : 0.08, 0.5, 0.65 + Math.random() * 0.3);
+    colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const stars = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 1.6, vertexColors: true, sizeAttenuation: true,
+    transparent: true, opacity: 0.9, depthWrite: false
+  }));
+  scene.add(stars);
+}
+
+/* ======================== nebula glow sprites ======================= */
+function makeGlowSprite(color, size, x, y, z, opacity) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, color);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  const mat = new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c),
+    transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const s = new THREE.Sprite(mat);
+  s.scale.setScalar(size);
+  s.position.set(x, y, z);
+  scene.add(s);
+}
+makeGlowSprite('rgba(124,108,255,0.5)', 260, -160, 60, -220, 0.35);
+makeGlowSprite('rgba(56,232,255,0.4)', 200, 190, -40, -260, 0.28);
+makeGlowSprite('rgba(255,120,200,0.35)', 180, 40, 140, -300, 0.22);
+
+/* ====================== scroll + mouse motion ======================= */
+let scrollT = 0;
+window.addEventListener('scroll', () => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  scrollT = max > 0 ? window.scrollY / max : 0;
+}, { passive: true });
+
+let mouseX = 0, mouseY = 0;
+window.addEventListener('pointermove', (e) => {
+  mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+  mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+});
+
+/* ============================ animate =============================== */
+const clock = new THREE.Clock();
+const dummy = new THREE.Object3D();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  planet.rotation.y = t * 0.06;
+  glow.rotation.y = t * 0.03;
+  ring.rotation.z = t * 0.015;
+
+  for (const moon of moons) {
+    const a = t * moon.speed + moon.phase;
+    moon.mesh.position.set(Math.cos(a) * moon.dist, 0, Math.sin(a) * moon.dist);
+    moon.mesh.rotation.y = t * 0.4;
+  }
+
+  for (let i = 0; i < BELT_COUNT; i++) {
+    const d = beltData[i];
+    const a = d.angle + t * d.speed;
+    dummy.position.set(Math.cos(a) * d.radius, d.y, Math.sin(a) * d.radius);
+    dummy.rotation.set(d.spin + t * 0.3, d.spin, 0);
+    dummy.scale.setScalar(d.scale);
+    dummy.updateMatrix();
+    belt.setMatrixAt(i, dummy.matrix);
+  }
+  belt.instanceMatrix.needsUpdate = true;
+
+  // camera travels as you scroll: pull back and rise through the sections
+  const targetDist = 46 + scrollT * 40;
+  const targetHeight = 14 + scrollT * 18;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const desired = controls.target.clone().add(dir.multiplyScalar(targetDist));
+  desired.y += (targetHeight - camera.position.y) * 0.02;
+  camera.position.lerp(desired, 0.04);
+
+  // subtle mouse parallax on the whole system
+  planetGroup.rotation.y += (mouseX * 0.08 - planetGroup.rotation.y + t * 0) * 0.02;
+  planetGroup.rotation.x += (mouseY * 0.05 - planetGroup.rotation.x + 0.0) * 0.02;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
